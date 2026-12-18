@@ -11,6 +11,9 @@ import { FieldPopupCard } from "./FieldPopupCard";
 
 type FieldPopupAt = { fieldId: string; lngLat: [number, number] };
 
+// Close enough to see the robot on its field, without zooming out a user who is closer already.
+const ROBOT_ZOOM = 18;
+
 function FlyToRobot() {
   const map = useMap().current;
   const flyToRequest = useFleet((s) => s.flyToRequest);
@@ -19,10 +22,26 @@ function FlyToRobot() {
     if (!map || !flyToRequest) return;
     const robot = useFleet.getState().robots[flyToRequest.robotId];
     if (!robot?.pose) return;
-    map.flyTo({ center: [robot.pose.lon, robot.pose.lat], speed: 1.5 });
+    map.flyTo({
+      center: [robot.pose.lon, robot.pose.lat],
+      zoom: Math.max(map.getZoom(), ROBOT_ZOOM),
+      speed: 1.5,
+    });
   }, [map, flyToRequest]);
 
   return null;
+}
+
+// Outside the component, so the memoised markers get the same handlers on every render.
+function toggleRobot(id: string) {
+  const { selectedId, select } = useFleet.getState();
+  select(selectedId === id ? null : id);
+}
+
+function showRobot(id: string) {
+  const { select, flyTo } = useFleet.getState();
+  select(id);
+  flyTo(id);
 }
 
 export function FleetMap() {
@@ -60,11 +79,6 @@ export function FleetMap() {
     }
   }
 
-  function toggleRobot(id: string) {
-    const { selectedId, select } = useFleet.getState();
-    select(selectedId === id ? null : id);
-  }
-
   // A click outside all fields closes an open popup and clears its selection.
   function onMapClick(e: MapLayerMouseEvent) {
     if (e.features?.length || !popupField) return;
@@ -84,7 +98,11 @@ export function FleetMap() {
         selectedId={selectedFieldId}
         onClick={onFieldClick}
       />
-      <RobotsLayer highlightId={selectedRobotId} onRobotClick={toggleRobot} />
+      <RobotsLayer
+        highlightId={selectedRobotId}
+        onRobotClick={toggleRobot}
+        onRobotDoubleClick={showRobot}
+      />
       <FlyToRobot />
       {popup && popupField && (
         <Popup
