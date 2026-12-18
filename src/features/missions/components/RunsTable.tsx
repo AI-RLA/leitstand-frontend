@@ -28,7 +28,10 @@ export function RunsTable({
   mission: Mission;
   currentDigest: string;
 }) {
-  const { data: runs = [], isLoading } = useMissionRuns(mission.mission_id);
+  const { data: runs = [], isLoading } = useMissionRuns(
+    mission.mission_id,
+    (list = []) => list.some((r) => isActiveStatus(r.status)),
+  );
   const [showAll, setShowAll] = useState(false);
   const anyActive = runs.some((r) => isActiveStatus(r.status));
   // Ages keep moving on a quiet page too, only slower.

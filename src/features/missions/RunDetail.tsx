@@ -7,7 +7,7 @@ import { NO_SITES, useSites } from "@/api/sites";
 import { NO_FIELDS, useFields } from "@/api/fields";
 import { isSettled } from "@/api/settled";
 import { useRobots } from "@/api/robots";
-import { apiErrorMessage } from "@/api/client";
+import { ApiError, apiErrorMessage } from "@/api/client";
 import { useArmed } from "@/lib/useArmed";
 import { useNowTick } from "@/lib/useNowTick";
 import { useMissionState } from "@/ws/missionState";
@@ -34,8 +34,8 @@ export function RunDetail({ missionId, runId }: Props) {
   const {
     data: run,
     isLoading: runLoading,
-    isError,
-  } = useRun(missionId, runId);
+    error: runError,
+  } = useRun(missionId, runId, (r) => isActiveStatus(r?.status));
   const isLoading = runLoading || (missionLoading && !mission);
   const active = isActiveStatus(run?.status);
   const now = useNowTick(1000, active);
@@ -81,10 +81,17 @@ export function RunDetail({ missionId, runId }: Props) {
       </div>
     );
   }
-  if (isError || !run || !mission) {
+  if (!run || !mission) {
+    // A failed refetch keeps the loaded run, so an error counts only while no run was loaded.
+    const loadFailed =
+      !run &&
+      runError &&
+      !(runError instanceof ApiError && runError.status === 404);
     return (
       <div className="flex items-center justify-center h-48">
-        <span className="text-ui-md text-red-500">Run not found.</span>
+        <span className="text-ui-md text-red-500">
+          {loadFailed ? "Could not load run." : "Run not found."}
+        </span>
       </div>
     );
   }
