@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useCallback, useMemo } from "react";
 import {
   Layer,
   Marker,
@@ -8,6 +8,7 @@ import {
 import type {
   FillLayerSpecification,
   LineLayerSpecification,
+  Marker as MapLibreMarker,
 } from "maplibre-gl";
 import type { Feature, Polygon } from "geojson";
 import { useShallow } from "zustand/react/shallow";
@@ -71,6 +72,26 @@ function markerClick(id: string, onClick: ((id: string) => void) | undefined) {
   };
 }
 
+function useMarkerDoubleClick(
+  id: string,
+  onDoubleClick?: (id: string) => void,
+) {
+  return useCallback(
+    (marker: MapLibreMarker | null) => {
+      if (!marker || !onDoubleClick) return;
+      const element = marker.getElement();
+      const handle = (e: MouseEvent) => {
+        // The map would zoom in on the same double click otherwise.
+        e.stopPropagation();
+        onDoubleClick(id);
+      };
+      element.addEventListener("dblclick", handle);
+      return () => element.removeEventListener("dblclick", handle);
+    },
+    [id, onDoubleClick],
+  );
+}
+
 // Our own label rather than a title attribute, whose delay the browser decides and nobody can shorten.
 function RobotLabel({ id }: { id: string }) {
   return (
@@ -83,6 +104,7 @@ function RobotLabel({ id }: { id: string }) {
 interface MarkerProps {
   id: string;
   onClick?: (id: string) => void;
+  onDoubleClick?: (id: string) => void;
 }
 
 // Selects fields rather than the entry, because the store updates a robot's entry in place.
@@ -90,7 +112,9 @@ const FullMarker = memo(function FullMarker({
   id,
   highlighted,
   onClick,
+  onDoubleClick,
 }: MarkerProps & { highlighted: boolean }) {
+  const doubleClickRef = useMarkerDoubleClick(id, onDoubleClick);
   const pose = useFleet((s) => s.robots[id]?.pose ?? null);
   const online = useFleet((s) => s.robots[id]?.online ?? false);
   const status = useFleet((s) => s.robots[id]?.status ?? null);
@@ -127,6 +151,7 @@ const FullMarker = memo(function FullMarker({
       <Marker
         longitude={pose.lon}
         latitude={pose.lat}
+        ref={doubleClickRef}
         onClick={markerClick(id, onClick)}
         className="hover:z-10"
       >
@@ -156,7 +181,12 @@ const FullMarker = memo(function FullMarker({
 });
 
 // The full marker's shape without colour or heading, so it reads as a robot and never as a route point.
-const MutedMarker = memo(function MutedMarker({ id, onClick }: MarkerProps) {
+const MutedMarker = memo(function MutedMarker({
+  id,
+  onClick,
+  onDoubleClick,
+}: MarkerProps) {
+  const doubleClickRef = useMarkerDoubleClick(id, onDoubleClick);
   const pose = useFleet((s) => s.robots[id]?.pose ?? null);
   const online = useFleet((s) => s.robots[id]?.online ?? false);
   if (!pose || !online) return null;
@@ -164,6 +194,7 @@ const MutedMarker = memo(function MutedMarker({ id, onClick }: MarkerProps) {
     <Marker
       longitude={pose.lon}
       latitude={pose.lat}
+      ref={doubleClickRef}
       onClick={markerClick(id, onClick)}
       className="hover:z-10"
     >
@@ -190,6 +221,8 @@ interface RobotsLayerProps {
   highlightId?: string | null;
   /** Without it the markers take no clicks, so a click on a robot still reaches the map. */
   onRobotClick?: (id: string) => void;
+  /** Without it a double click on a robot reaches the map, which zooms in at the pointer. */
+  onRobotDoubleClick?: (id: string) => void;
 }
 
 // Each marker subscribes to its own robot, so a position update re-renders one marker and not the list.
@@ -197,6 +230,7 @@ export function RobotsLayer({
   fullIds,
   highlightId = null,
   onRobotClick,
+  onRobotDoubleClick,
 }: RobotsLayerProps) {
   const ids = useFleet(
     useShallow((s) =>
@@ -215,9 +249,15 @@ export function RobotsLayer({
             id={id}
             highlighted={id === highlightId}
             onClick={onRobotClick}
+            onDoubleClick={onRobotDoubleClick}
           />
         ) : (
-          <MutedMarker key={id} id={id} onClick={onRobotClick} />
+          <MutedMarker
+            key={id}
+            id={id}
+            onClick={onRobotClick}
+            onDoubleClick={onRobotDoubleClick}
+          />
         ),
       )}
     </>
